@@ -27,4 +27,4 @@ def test_forecast_compare_holdout_and_short_series():
     ]
     res = compare(four_months)
     assert res['holdout_evaluated'] is True
-    assert res['selected'] in {'naive', 'moving_average', 'weighted_moving_average'}
+    assert res['selected'] in {'naive', 'moving_average', 'weighted_moving_average', 'holt_smoothing'}

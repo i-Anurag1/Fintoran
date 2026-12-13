@@ -59,9 +59,9 @@
 
 <div align="center">
 
-| 🧩 **10** | 🤖 **4** | 🌐 **3** | ✅ **68** | 🐍 **2** |
+| 🧩 **6** | 🤖 **3** | 🌐 **3** | ✅ **82** | 🐍 **2** |
 |:---:|:---:|:---:|:---:|:---:|
-| Product modules | Specialist agents | External data providers | Passing tests | Python versions in CI |
+| Executive workspaces | Specialist agents | External data providers | Passing tests | Python versions in CI |
 
 </div>
 
@@ -110,20 +110,33 @@ flowchart TD
 
 <div align="center">
 
-| | Module | What it does |
+| | Workspace | What it does |
 |:---:|:---|:---|
-| 📊 | **Overview** | Financial health summary and key metrics |
-| 🤖 | **AI Copilot** | Agentic financial conversations |
-| 💳 | **Transactions** | Search, filtering, categorization and transaction intelligence |
-| 📈 | **Analytics** | Spending, income, category and trend analysis |
-| 🎯 | **Budgets** | Budget tracking and financial planning |
-| 💡 | **Insights** | Automated financial observations |
-| 🌍 | **Market Research** | Market, macroeconomic and company research |
-| 📄 | **Documents / RAG** | Grounded answers from uploaded financial documents |
-| 🧠 | **Memory** | Persistent conversation context |
-| ⚙️ | **Settings** | Account and application configuration |
+| 📊 | **Command Center** | Financial Health Score (0–100), proactive alerts, cash-flow waterfall, and 60-day cash-cliff runway |
+| 🤖 | **AI Copilot** | 3-specialist LangGraph assistant with PII masking, single-hop fast path, HITL action cards, and numeric grounding badge |
+| 💳 | **Ledger & Rules** | Server-side paginated ledger, inline bulk category edits, vectorized CSV import, and NL-to-deterministic rules |
+| 📈 | **Planning & Forecast** | Budget pace tracking, Silent Leak price-creep detector, 90-day cash-cliff simulator, and walk-forward forecast backtests |
+| 🌍 | **Investments & Macro** | Portfolio/watchlist P&L tracker and parallel Yahoo Finance, SEC EDGAR, FRED, and News research terminal |
+| 🔐 | **Vault & Account** | Hybrid BM25 + Vector RAG, cross-modal PDF-to-ledger reconciliation, FinOps telemetry, and downloadable reports |
 
 </div>
+
+<br/>
+
+## ✦ Verified Benchmarks & Evaluation Metrics
+
+Measured reproducibly via `evals/run.py`, `scripts/benchmark_pipeline.py`, `scripts/benchmark_agent.py`, and `scripts/load_test.py`:
+
+| Benchmark / Capability | Measured Result | How Verified |
+|:---|:---|:---|
+| **Vectorized CSV Ingestion** | **7.8x speedup** (`34,461 rows/sec` vs `iterrows()`) | `scripts/benchmark_pipeline.py` (20,000-row run) |
+| **SQL Pushdown & Pagination** | **85.4% query latency reduction** (`262.4 ms → 38.3 ms`) | `scripts/benchmark_pipeline.py` |
+| **Agent Fast-Path & Caching** | **66.4% avg** / **42.3% p95** latency reduction, **70.0%** fewer LLM calls | `scripts/benchmark_agent.py` (24 queries/mode, 50% cache hit) |
+| **Parallel Market Fan-Out** | **79.6% speedup** (`246.5 ms → 50.3 ms` cold; `6.3 ms` warm cache) | `scripts/load_test.py` (`ThreadPoolExecutor` + TTL cache) |
+| **FastAPI Concurrency Load** | **0.0% error rate** across 120 concurrent requests (`8` threads) | `scripts/load_test.py` (`TestClient`) |
+| **Walk-Forward Forecasting** | **22.4% MAPE reduction** vs naive (`23.12% → 17.95%`) | `evals/run.py` on 12-month `multi_month_demo.csv` |
+| **Numeric Grounding & PII** | **100%** grounded figure verification & **100%** PII masking/restore | `evals/run.py` + `core/verifier.py` + `security/pii_masking.py` |
+| **Document Reconciliation** | **100% (3/3)** deterministic line-item matching + isolation | `evals/run.py` + `services/reconciliation.py` |
 
 <br/>
 
@@ -131,72 +144,62 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    U(["👤 User"]) --> UI["🖥️ Streamlit Application"]
+    U(["👤 User"]) --> UI["🖥️ Streamlit 6-Workspace UI"]
+    U --> API["⚡ FastAPI REST + SSE API"]
 
-    UI --> AUTH["🔐 Authentication"]
-    UI --> TX["💳 Transaction Layer"]
-    UI --> ANA["📈 Analytics Engine"]
-    UI --> AG["🤖 Agent Runtime"]
-    UI --> RAG["📄 RAG Pipeline"]
-    UI --> MR["🌍 Market Research"]
-    UI --> EXP["📤 Safe CSV Export"]
+    UI & API --> AUTH["🔐 Auth & JWT"]
+    UI & API --> TX["💳 Vectorized Import + Rules"]
+    UI & API --> ANA["📈 Cash-Cliff, Forecast & Leaks"]
+    UI & API --> AG["🤖 Agent Runtime + PII Scrubber"]
+    UI & API --> RAG["📄 Hybrid RAG + Reconciliation"]
+    UI & API --> MR["🌍 Parallel Market Research"]
 
-    AUTH --> DB[("🗄️ SQLite")]
-    TX --> DB
-    ANA --> DB
+    AUTH & TX & ANA --> DB[("🗄️ SQLite / PostgreSQL")]
 
     AG --> SUP{{"🧭 LangGraph Supervisor"}}
-    AG --> LLM["⚡ Groq LLM"]
+    AG --> LLM["⚡ Groq LLM + Fallback Chain"]
+    AG --> VER["✅ Numeric Provenance Verifier"]
 
     SUP --> PF["Personal Finance Agent"]
     SUP --> MA["Market Research Agent"]
-    SUP --> DA["Document / RAG Agent"]
-    SUP --> AA["Analytics Agent"]
+    SUP --> DA["Document & Reconciliation Agent"]
 
-    PF --> TOOLS["Deterministic Financial Tools"]
-    MA --> PROV["External Data Providers"]
-    DA --> CHROMA[("🧬 Chroma Vector Store")]
-    AA --> ANA
-
-    RAG --> EMB["Embeddings"] --> CHROMA
-
-    PROV --> SEC["SEC / XBRL"]
-    PROV --> FRED["FRED"]
-    PROV --> MKT["Market Data"]
+    PF --> ANA
+    MA --> CACHE["⚡ TTL Cache"] --> PROV["SEC / FRED / Market"]
+    DA --> CHROMA[("🧬 Chroma + BM25 RRF")]
 
     classDef ui fill:#4F8CFF,stroke:#1E3A8A,color:#fff
     classDef store fill:#0F172A,stroke:#38BDF8,color:#E2E8F0
     classDef agent fill:#EDE9FE,stroke:#8B5CF6,color:#0B1220
     classDef ext fill:#FEF3C7,stroke:#F59E0B,color:#0B1220
-    class UI ui
+    class UI,API ui
     class DB,CHROMA store
-    class SUP,PF,MA,DA,AA agent
-    class SEC,FRED,MKT,PROV ext
+    class SUP,PF,MA,DA agent
+    class PROV,CACHE ext
 ```
 
 <br/>
 
 ## ✦ Agentic Design
 
-Fintoran uses a **supervisor-driven architecture** instead of routing every request straight to a single LLM.
+Fintoran uses a **3-specialist supervisor architecture** with PII redaction, single-hop synthesis bypass, and deterministic numeric verification.
 
 ```mermaid
 flowchart LR
-    Q(["❓ User Query"]) --> S{{"🧭 Supervisor"}}
+    Q(["❓ User Query"]) --> PII["🛡️ PII Scrubber"] --> S{{"🧭 Supervisor"}}
 
-    S -->|Personal finance| P["Personal Finance Agent"]
-    S -->|Market question| M["Market Research Agent"]
-    S -->|Documents| D["Document / RAG Agent"]
-    S -->|Analytics| A["Analytics Agent"]
+    S -->|Personal finance & cash-cliff| P["Personal Finance Agent"]
+    S -->|Market, SEC & macro| M["Market Research Agent"]
+    S -->|Docs & reconciliation| D["Document & Reconciliation Agent"]
 
-    P --> T1["Financial Tools"]
-    M --> T2["Market Tools"]
-    D --> T3["Retrieval Tools"]
-    A --> T4["Analytics Tools"]
+    P --> T1["Deterministic Analytics"]
+    M --> T2["Cached Market/Macro Tools"]
+    D --> T3["Hybrid BM25+Vector & Ledger Match"]
 
-    T1 & T2 & T3 & T4 --> V["✅ Validation"]
-    V --> R["✍️ Response Synthesis"]
-    R --> O(["👤 User"])
+    T1 & T2 & T3 --> FP{"Single-Hop?"}
+    FP -->|Yes| V["✅ Numeric Verifier"]
+    FP -->|Multi-Hop| R["✍️ Synthesis"] --> V
+    V --> O(["👤 Verified Reply + Action Cards"])
 
     classDef sup fill:#8B5CF6,stroke:#4C1D95,color:#fff,stroke-width:2px
     classDef ok fill:#10B981,stroke:#065F46,color:#fff
@@ -519,7 +522,7 @@ flowchart LR
 | Application behavior | Financial processing | Security-sensitive paths |
 | Regression cases | Import behavior | Upload and export safety |
 
-![Tests](https://img.shields.io/badge/pytest-68%20passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/pytest-82%20passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)
 ![Compile](https://img.shields.io/badge/compile-validated-10B981?style=for-the-badge)
 ![Smoke](https://img.shields.io/badge/smoke%20test-passing-10B981?style=for-the-badge)
 
@@ -608,59 +611,70 @@ erDiagram
 ```text
 Fintoran/
 │
-├── app.py
-├── convert_dataset.py
+├── app.py                    # Streamlit 6-workspace application shell
+├── api/
+│   └── main.py               # FastAPI REST & SSE streaming API
 │
 ├── core/
-│   ├── agents.py             # Budget, Market, Analytics & Document specialist agents
-│   └── graph.py              # LangGraph supervisor & model fallback chain
+│   ├── agents.py             # 3 specialists: Finance, Market & Document/Reconciliation
+│   ├── graph.py              # LangGraph supervisor, fast-path, PII proxy & query cache
+│   └── verifier.py           # Post-synthesis deterministic numeric provenance verifier
 │
-├── pages/                    # 10 Streamlit pages (Overview, Copilot, Transactions, ...)
+├── pages/                    # 6 executive workspaces (overview, copilot, transactions, planning, market, vault)
 ├── ui/
-│   ├── context.py            # Session, currency, balance & auth helpers
-│   └── theme.py              # Application styling
+│   ├── context.py            # Session, date-window, currency, balance & auth helpers
+│   └── theme.py              # Application styling & badge CSS
 │
 ├── analytics/
-│   ├── financial.py          # Deterministic metrics, anomalies & recurring detection
-│   └── forecast.py           # Naive, MA, WMA & holdout comparison
+│   ├── financial.py          # Deterministic metrics, Health Score & proactive alerts
+│   ├── forecast.py           # Walk-forward CV (Naive, MA, WMA, Holt Smoothing)
+│   ├── cashflow_sim.py       # 90-day intra-month cash-cliff calendar simulator
+│   └── leaks.py              # Silent subscription price-creep & overlap detector
 │
 ├── services/
-│   └── import_pipeline.py    # Validated CSV ingestion & safe formula-neutral export
+│   ├── import_pipeline.py    # Vectorized CSV ingestion & formula-neutral export
+│   ├── reconciliation.py     # Cross-modal PDF/document-to-ledger reconciliation
+│   └── rules_engine.py       # NL-to-deterministic categorization rule compiler
 │
 ├── providers/
 │   ├── base.py               # Provenance metadata
-│   ├── market.py             # Yahoo Finance quotes, history, fundamentals & risk
+│   ├── cache.py              # Thread-safe TTL cache with hit/miss telemetry
+│   ├── market.py             # Parallel Yahoo Finance + SEC + FRED + News fan-out
 │   ├── sec_edgar.py          # SEC EDGAR submissions & XBRL facts
 │   ├── fred.py               # FRED macroeconomic series
 │   └── resilience.py         # Bounded exponential retry helper
 │
 ├── tools/
-│   ├── finance_tools.py      # User-scoped financial tools
+│   ├── finance_tools.py      # User-scoped financial adapters
 │   └── market_tools.py       # Live quote, analyst & news tools
 │
 ├── rag/
-│   └── document_store.py     # Private user-scoped document ingestion & Chroma RAG
+│   └── document_store.py     # Private user-scoped Hybrid BM25 + Vector RRF RAG
 ├── memory/
-│   └── vector_memory.py      # Persistent Chroma conversation memory
+│   └── vector_memory.py      # Deduplicated persistent Chroma conversation memory
 ├── database/
-│   └── db.py                 # SQLite schema, migrations & repositories
+│   └── db.py                 # SQLite / SQLAlchemy schema, pushdown queries & audit logs
 ├── auth/
-│   └── auth.py               # bcrypt signup/login
+│   └── auth.py               # bcrypt auth, rate limiting & HMAC session tokens
 ├── security/
-│   └── input_validation.py   # Filename, size & secret-redaction guards
+│   ├── input_validation.py   # Filename, size & secret-redaction guards
+│   └── pii_masking.py        # Reversible PII redaction proxy for outbound LLM calls
 ├── observability/
-│   └── logging.py            # Structured JSON logging & correlation IDs
+│   └── logging.py            # Structured JSON logging, Timer & correlation IDs
 ├── evals/
-│   ├── benchmark.py          # Curated benchmark & deterministic eval cases
-│   └── run.py                # Evaluation runner
+│   ├── benchmark.py          # Curated benchmark manifest
+│   └── run.py                # Deterministic grounding, RAG, forecast & security evals
 ├── scripts/
 │   ├── smoke_test.py         # Dependency-light smoke test
+│   ├── benchmark_pipeline.py # Vectorized ingestion & SQL pushdown benchmark
+│   ├── benchmark_agent.py    # Fast-path & query-cache latency benchmark
+│   ├── load_test.py          # FastAPI concurrency & parallel market fan-out test
 │   └── master_prompt_audit.py
-├── tests/                    # Pytest unit, integration, UI & security tests
-├── data/                     # Included demo & historical datasets
+├── tests/                    # 82 pytest unit, integration, API, UI & security tests
+├── data/                     # Quick sample & 12-month realistic demo datasets
 ├── .streamlit/
 │   └── config.toml
-├── Dockerfile
+├── Dockerfile                # Multi-stage non-root runtime image
 ├── docker-compose.yml
 ├── requirements.txt
 ├── pytest.ini

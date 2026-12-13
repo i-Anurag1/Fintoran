@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import datetime
+
 import streamlit as st
 
 from analytics.financial import overview
@@ -53,8 +55,24 @@ def fmt_money(amount: float | int | None, decimals: int = 0) -> str:
     return f"{sign}{sym}{abs(val):,.{decimals}f}"
 
 
-def transactions():
-    return db.get_all_transactions(current_user()["id"])
+def transactions(apply_window: bool = False) -> list[dict]:
+    rows = db.get_all_transactions(current_user()["id"])
+    if not apply_window or not rows:
+        return rows
+    window = st.session_state.get("date_window", "All Time")
+    if window == "All Time":
+        return rows
+    latest_str = max(str(r["date"])[:10] for r in rows)
+    latest_dt = datetime.date.fromisoformat(latest_str)
+    if window == "Last 30D":
+        cutoff = (latest_dt - datetime.timedelta(days=30)).isoformat()
+    elif window == "Last 90D":
+        cutoff = (latest_dt - datetime.timedelta(days=90)).isoformat()
+    elif window == "YTD":
+        cutoff = f"{latest_dt.year}-01-01"
+    else:
+        return rows
+    return [r for r in rows if str(r["date"])[:10] >= cutoff]
 
 
 def budgets():

@@ -64,9 +64,10 @@ def test_single_agent_route_then_finish(monkeypatch):
         "next": "", "steps": 0, "trace": [],
     })
 
-    assert state["messages"][-1].content == "Final synthesized answer."
+    assert state["messages"][-1].content == "budget result"
+    assert any("fast path" in t.lower() for t in state["trace"])
     assert any("budget_agent" in t for t in state["trace"])
-    assert any("Budget Agent handled" in t for t in state["trace"])
+    assert any("Finance Agent handled" in t for t in state["trace"])
 
 
 def test_chains_both_agents_in_order(monkeypatch):

@@ -1,26 +1,51 @@
-"""Deterministic release audit for the Fintoran master upgrade requirements.
-This audit checks the repository shape, required interfaces and release hygiene.
-It does not fabricate results from external providers or model evaluations.
-"""
+"""Deterministic release hygiene audit for the Fintoran production repository."""
 from __future__ import annotations
 
 import ast
-import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
-    "app.py", "pages/overview.py", "pages/copilot.py", "pages/transactions.py",
-    "pages/analytics.py", "pages/budgets.py", "pages/insights.py", "pages/market.py",
-    "pages/documents.py", "pages/memory.py", "pages/settings.py", "analytics/financial.py",
-    "analytics/forecast.py", "core/agents.py", "core/graph.py", "rag/document_store.py",
-    "memory/vector_memory.py", "providers/market.py", "providers/sec_edgar.py", "providers/fred.py",
-    "providers/resilience.py", "database/db.py", "services/import_pipeline.py", "security/input_validation.py",
-    "observability/logging.py", "evals/benchmark.py", "evals/run.py", "SECURITY.md", "DATA_SOURCES.md",
-    "EVALUATION.md", "TESTING.md", ".env.example", "Dockerfile", "docker-compose.yml",
+    "app.py",
+    "api/main.py",
+    "pages/overview.py",
+    "pages/copilot.py",
+    "pages/transactions.py",
+    "pages/planning.py",
+    "pages/market.py",
+    "pages/vault.py",
+    "analytics/financial.py",
+    "analytics/forecast.py",
+    "analytics/cashflow_sim.py",
+    "analytics/leaks.py",
+    "core/agents.py",
+    "core/graph.py",
+    "core/verifier.py",
+    "rag/document_store.py",
+    "memory/vector_memory.py",
+    "providers/cache.py",
+    "providers/market.py",
+    "providers/sec_edgar.py",
+    "providers/fred.py",
+    "providers/resilience.py",
+    "database/db.py",
+    "services/import_pipeline.py",
+    "services/reconciliation.py",
+    "services/rules_engine.py",
+    "security/input_validation.py",
+    "security/pii_masking.py",
+    "observability/logging.py",
+    "evals/benchmark.py",
+    "evals/run.py",
+    "SECURITY.md",
+    "DATA_SOURCES.md",
+    "EVALUATION.md",
+    "TESTING.md",
+    ".env.example",
+    "Dockerfile",
+    "docker-compose.yml",
     ".github/workflows/tests.yml",
 ]
-FORBIDDEN_RELEASE = {".env", ".sqlite", ".db", ".pyc"}
 
 
 def assert_exists():
@@ -61,7 +86,11 @@ def assert_rag_reindex():
 
 
 def main():
-    assert_exists(); assert_compiles(); assert_no_release_secrets(); assert_ci(); assert_rag_reindex()
+    assert_exists()
+    assert_compiles()
+    assert_no_release_secrets()
+    assert_ci()
+    assert_rag_reindex()
     print("MASTER_PROMPT_AUDIT: 100% STATIC REQUIREMENT COVERAGE")
 
 

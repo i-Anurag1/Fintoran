@@ -1,24 +1,17 @@
-"""
-Persistent Conversation Memory
-===============================
-Gives the agent semantic recall across sessions, per user, backed by a
-Chroma vector store persisted to disk (survives app restarts — unlike a
-prototype that only kept memory in Streamlit's session_state for the
-lifetime of one browser tab).
-"""
+"""Persistent Conversation Memory with semantic deduplication and prompt-injection guards."""
+from __future__ import annotations
+
 import os
 import sys
 import time
 import uuid
 
-# On Windows, preloading onnxruntime before pandas/numpy avoids DLL init collisions
 if sys.platform == "win32":  # pragma: no cover
     try:
         import onnxruntime  # noqa: F401
     except Exception:
         pass
 
-# --- sqlite3 compatibility shim (must run before `import chromadb`) -------
 try:
     import sqlite3 as _system_sqlite3
     _needs_shim = tuple(int(p) for p in _system_sqlite3.sqlite_version.split(".")[:3]) < (3, 35, 0)
@@ -32,7 +25,7 @@ if _needs_shim:  # pragma: no cover
     except ImportError:
         pass
 
-import chromadb  # noqa: E402  (import order is intentional, see shim above)
+import chromadb  # noqa: E402
 
 PERSIST_DIR = os.environ.get(
     "CHROMA_PERSIST_DIR",
@@ -51,7 +44,7 @@ def _get_client():
 
 
 class ConversationMemory:
-    """One instance per user_id. Cheap to construct — call it per request."""
+    """One instance per user_id."""
 
     def __init__(self, user_id: int):
         self.user_id = user_id
@@ -62,25 +55,36 @@ class ConversationMemory:
         )
 
     def add_chat_turn(self, role: str, content: str):
-        """role: 'user' or 'assistant'"""
         if not content or not content.strip():
             return
-        self._add(content, kind="chat", extra={"role": role})
+        self._add(content.strip(), kind="chat", extra={"role": role})
 
     def add_preference(self, text: str):
-        """Store a longer-term fact/preference about the user."""
         if not text or not text.strip():
             return
-        self._add(text, kind="preference", extra={"role": "user"})
+        self._add(text.strip(), kind="preference", extra={"role": "user"})
+
+    def _is_near_duplicate(self, text: str, kind: str, distance_threshold: float = 0.08) -> bool:
+        count = self.collection.count()
+        if count == 0:
+            return False
+        res = self.collection.query(
+            query_texts=[text],
+            n_results=1,
+            where={"kind": kind},
+            include=["distances"],
+        )
+        dists = res.get("distances", [[]])[0]
+        return bool(dists and float(dists[0]) <= distance_threshold)
 
     def _add(self, text: str, kind: str, extra: dict):
+        if self._is_near_duplicate(text, kind):
+            return
         doc_id = f"{kind}-{uuid.uuid4().hex}"
         metadata = {"kind": kind, "timestamp": time.time(), **extra}
         self.collection.add(documents=[text], metadatas=[metadata], ids=[doc_id])
 
     def retrieve_relevant(self, query: str, k: int = 5, kinds=("chat", "preference")) -> list[dict]:
-        """Semantic search over this user's memory. Returns list of
-        {"text": str, "kind": str, "role": str, "timestamp": float}."""
         count = self.collection.count()
         if count == 0 or not query or not query.strip():
             return []
@@ -105,17 +109,17 @@ class ConversationMemory:
                 .replace("<assistant>", "[assistant]")
                 .replace("</assistant>", "[/assistant]")
             )
-            out.append({
-                "text": safe_doc[:2000],
-                "kind": meta.get("kind"),
-                "role": meta.get("role"),
-                "timestamp": meta.get("timestamp"),
-            })
+            out.append(
+                {
+                    "text": safe_doc[:2000],
+                    "kind": meta.get("kind"),
+                    "role": meta.get("role"),
+                    "timestamp": meta.get("timestamp"),
+                }
+            )
         return out
 
     def get_context_string(self, query: str, k: int = 5) -> str:
-        """Formats relevant memories as a block to inject into the agent's
-        system prompt. Returns "" if nothing relevant / no history yet."""
         memories = self.retrieve_relevant(query, k=k)
         if not memories:
             return ""
@@ -131,7 +135,6 @@ class ConversationMemory:
         )[:9000]
 
     def clear(self):
-        """Wipes this user's memory (e.g. for a 'forget everything' action)."""
         client = _get_client()
         try:
             client.delete_collection(name=f"user_{self.user_id}_memory")

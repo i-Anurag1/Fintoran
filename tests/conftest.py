@@ -13,6 +13,14 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+@pytest.fixture(autouse=True)
+def _reset_caches():
+    from providers.cache import provider_cache, query_cache
+
+    provider_cache.clear()
+    query_cache.clear()
+
+
 @pytest.fixture()
 def temp_db(monkeypatch, tmp_path):
     """Points the db module at a fresh SQLite file for this test only."""
@@ -20,6 +28,7 @@ def temp_db(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(db_path))
 
     from database import db as db_module
+
     monkeypatch.setattr(db_module, "DB_PATH", str(db_path))
     db_module.init_db()
     return db_module
@@ -32,6 +41,7 @@ def temp_chroma_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("CHROMA_PERSIST_DIR", str(chroma_dir))
 
     import memory.vector_memory as vm
+
     monkeypatch.setattr(vm, "PERSIST_DIR", str(chroma_dir))
     monkeypatch.setattr(vm, "_client", None)
     return vm
@@ -46,6 +56,7 @@ def temp_rag_dir(monkeypatch, tmp_path, temp_db):
     monkeypatch.setenv("PRIVATE_DOCUMENT_DIR", str(priv_docs))
 
     import rag.document_store as ds
+
     monkeypatch.setattr(ds, "PRIVATE_DOC_DIR", str(priv_docs))
     return ds
 
@@ -53,6 +64,7 @@ def temp_rag_dir(monkeypatch, tmp_path, temp_db):
 @pytest.fixture()
 def sample_user(temp_db):
     from auth import auth
+
     result = auth.signup("alice", "correcthorsebattery")
     assert result["success"]
     return result["user"]

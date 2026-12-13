@@ -1,26 +1,29 @@
-# --- UI / data ---
+# --- UI / data / visualization ---
 streamlit>=1.38.0
+altair>=5.0.0
 pandas>=2.2.0
+numpy>=1.26.0
 python-dotenv>=1.0.1
 
-# --- LLM + multi-agent orchestration (LangChain / LangGraph 1.0 stable API) ---
-groq>=0.11.0
-langchain>=1.0.0
-langgraph>=1.0.0
+# --- API & persistence ---
+fastapi>=0.115.0
+uvicorn>=0.30.0
+httpx>=0.27.0
+sqlalchemy>=2.0.0
+
+# --- LLM + multi-agent orchestration (LangChain / LangGraph) ---
+langchain>=0.3.13
+langgraph>=0.2.0
 langchain-core>=0.3.0
 langchain-groq>=0.2.0
 
 # --- Market data / news tools ---
 yfinance>=0.2.43
-ddgs>=9.0.0                 # maintained successor to the now-frozen duckduckgo-search
+ddgs>=9.0.0
 
-# --- Persistent vector memory ---
+# --- Persistent vector memory & hybrid RAG ---
 chromadb>=0.5.5
-# Modern statically-linked SQLite, so chromadb doesn't crash on machines with
-# an old system sqlite3 (older macOS Python, some Linux distros, some cloud
-# runtimes). Linux/macOS only — no prebuilt wheels for Windows, but Windows'
-# bundled Python already ships a modern-enough sqlite3, so it isn't needed
-# there (memory/vector_memory.py skips the shim automatically either way).
+rank-bm25>=0.2.2
 pysqlite3-binary>=0.5.4; sys_platform != "win32"
 
 # --- Auth ---
@@ -30,6 +33,6 @@ bcrypt>=4.1.0
 pytest>=8.0.0
 pytest-mock>=3.14.0
 
-# Document extraction / public data adapters
+# --- Document extraction / public data adapters ---
 pypdf>=5.0.0
 requests>=2.32.0

@@ -7,6 +7,9 @@ def apply():
         :root {
             --fintoran-blue: #2563EB;
             --fintoran-blue-dark: #1D4ED8;
+            --fintoran-emerald: #059669;
+            --fintoran-amber: #D97706;
+            --fintoran-rose: #E11D48;
             --fintoran-text: #111827;
             --fintoran-muted: #667085;
             --fintoran-border: #E4E7EC;
@@ -17,21 +20,19 @@ def apply():
         .stApp { background: var(--fintoran-background); }
         .block-container,
         [data-testid="stAppViewContainer"] .main .block-container {
-            max-width: 1280px;
-            padding-top: 3.5rem !important;
+            max-width: 1320px;
+            padding-top: 2.75rem !important;
             padding-bottom: 2.5rem;
             overflow: visible !important;
         }
 
         .fintoran-brand {
             color: var(--fintoran-text);
-            font-size: 2rem;
+            font-size: 1.95rem;
             font-weight: 750;
-            line-height: 1.35;
+            line-height: 1.3;
             letter-spacing: -0.045em;
             margin: 0;
-            padding: 0.1rem 0 0;
-            overflow: visible;
         }
 
         .fintoran-auth-brand {
@@ -41,7 +42,6 @@ def apply():
             display: flex;
             align-items: center;
             justify-content: center;
-            overflow: visible;
         }
 
         .fintoran-auth-tagline {
@@ -50,31 +50,21 @@ def apply():
             line-height: 1.5;
             text-align: center;
             max-width: 620px;
-            margin: 0 auto 1.5rem auto;
+            margin: 0 auto 1.4rem auto;
         }
 
         [data-testid="stVerticalBlockBorderWrapper"] {
             background: var(--fintoran-surface);
             border-color: var(--fintoran-border);
             border-radius: 14px;
-            box-shadow: 0 2px 10px rgba(16, 24, 40, 0.04);
-            padding: 0.35rem 0.45rem;
-        }
-
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stTabs"] {
-            margin-top: -0.2rem;
-        }
-
-        .fintoran-auth-card-label [data-testid="stTextInput"] label {
-            font-weight: 600;
-            color: var(--fintoran-text);
+            box-shadow: 0 2px 8px rgba(16, 24, 40, 0.04);
+            padding: 0.35rem 0.5rem;
         }
 
         [data-testid="stTextInput"] input {
-            min-height: 2.65rem;
+            min-height: 2.6rem;
             border-radius: 9px;
             border-color: #D0D5DD;
-            background: #FFFFFF;
         }
 
         [data-testid="stTextInput"] input:focus {
@@ -83,38 +73,65 @@ def apply():
         }
 
         [data-testid="stFormSubmitButton"] button {
-            min-height: 2.9rem;
+            min-height: 2.8rem;
             border-radius: 9px;
             font-weight: 650;
-            margin-top: 0.45rem;
+            margin-top: 0.35rem;
         }
 
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stTabs"] button[role="tab"] {
-            font-weight: 600;
-            color: #667085;
-            padding-left: 0.25rem;
-            padding-right: 0.25rem;
-        }
-
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-            color: var(--fintoran-blue-dark);
-        }
-
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stAlert"] { border-radius: 9px; }
-
-        .fintoran-muted { color: #667085; }
         div[data-testid="stMetric"] {
-            border: 1px solid #E4E7EC;
+            border: 1px solid var(--fintoran-border);
             border-radius: 12px;
-            padding: 0.75rem;
-            background: #FFFFFF;
+            padding: 0.75rem 0.9rem;
+            background: var(--fintoran-surface);
         }
+
         .source-card {
-            border: 1px solid #E4E7EC;
+            border: 1px solid var(--fintoran-border);
             border-radius: 10px;
-            padding: 12px;
+            padding: 12px 14px;
             margin: 8px 0;
-            background: #FFFFFF;
+            background: var(--fintoran-surface);
+        }
+
+        .verified-pill {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: #ECFDF5;
+            color: #065F46;
+            border: 1px solid #A7F3D0;
+            margin-top: 4px;
+        }
+
+        .verified-pill-warn {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: #FFFBEB;
+            color: #92400E;
+            border: 1px solid #FDE68A;
+            margin-top: 4px;
+        }
+
+        .alert-high {
+            border-left: 4px solid var(--fintoran-rose);
+            background: #FFF1F2;
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+        }
+
+        .alert-medium {
+            border-left: 4px solid var(--fintoran-amber);
+            background: #FFFBEB;
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 8px;
         }
 
         @media (max-width: 700px) {
@@ -122,11 +139,9 @@ def apply():
             [data-testid="stAppViewContainer"] .main .block-container {
                 padding-left: 1rem;
                 padding-right: 1rem;
-                padding-top: 2.75rem !important;
+                padding-top: 2.25rem !important;
             }
-            .fintoran-brand { font-size: 1.75rem; }
-            .fintoran-auth-tagline { font-size: 0.88rem; margin-bottom: 1rem; }
-            [data-testid="stVerticalBlockBorderWrapper"] { padding: 0.15rem; border-radius: 12px; }
+            .fintoran-brand { font-size: 1.7rem; }
         }
         </style>""",
         unsafe_allow_html=True,

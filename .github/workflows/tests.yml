@@ -29,10 +29,15 @@ jobs:
         run: pytest -q
       - name: Dependency-light smoke test
         run: python scripts/smoke_test.py
-      - name: Master prompt audit
+      - name: Release audit
         run: python scripts/master_prompt_audit.py
-      - name: Evaluation manifest
+      - name: Evaluation suite
         run: python evals/run.py
+      - name: Pipeline & API load benchmarks
+        run: |
+          python scripts/benchmark_pipeline.py
+          python scripts/benchmark_agent.py
+          python scripts/load_test.py
 
   docker:
     runs-on: ubuntu-latest

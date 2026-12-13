@@ -1,15 +1,15 @@
 """
 Finance Tools
 =============
-The agent's capabilities over a user's personal transaction data. Every
-function is scoped by user_id so one deployment can safely serve multiple
-users with fully isolated data.
+Thin user-scoped adapters wrapping analytics/ deterministic engines for the agent runtime.
 """
-import calendar
-import datetime
-import statistics
-from collections import Counter
+from __future__ import annotations
 
+import datetime
+
+from analytics.cashflow_sim import simulate_cashflow
+from analytics.financial import anomaly_explanations, overview, recurring
+from analytics.leaks import detect_leaks
 from database import db
 
 CATEGORY_KEYWORDS = {
@@ -36,39 +36,6 @@ def _categorize(description: str) -> str:
         if any(kw in desc for kw in keywords):
             return category
     return "Other"
-
-
-def load_and_categorize_statement(user_id: int, csv_path: str, replace_existing: bool = False) -> dict:
-    """Parses a CSV bank statement, categorizes transactions, and stores them under user_id."""
-    import pandas as pd
-
-    df = pd.read_csv(csv_path)
-    df.columns = [c.strip().lower() for c in df.columns]
-
-    required = {"date", "description", "amount", "type"}
-    missing = required - set(df.columns)
-    if missing:
-        return {"status": "error", "error": f"CSV missing required column(s): {', '.join(sorted(missing))}"}
-
-    if "category" in df.columns and df["category"].notna().any():
-        df["category"] = df["category"].fillna("Other")
-    else:
-        df["category"] = df["description"].apply(_categorize)
-
-    counts = Counter(df["description"])
-    df["is_recurring"] = df["description"].apply(lambda d: 1 if counts[d] >= 2 else 0)
-    df["is_anomaly"] = 0
-    df["user_id"] = user_id
-
-    if db.get_all_transactions(user_id) and not replace_existing:
-        return {
-            "status": "error",
-            "error": "Transactions already exist for this account. Review the import before replacing existing data.",
-        }
-    if replace_existing:
-        db.clear_transactions(user_id)
-    db.insert_transactions(user_id, df.to_dict(orient="records"))
-    return {"status": "success", "transactions_loaded": len(df)}
 
 
 def get_transaction_summary(user_id: int, category: str = None, current_month_only: bool = False) -> dict:
@@ -136,43 +103,29 @@ def check_budget_status(user_id: int, category: str, monthly_limit: float = None
 
 
 def forecast_month_end_balance(user_id: int, current_balance: float) -> dict:
-    """Projects end-of-month balance using average daily variable spend run-rate
-    for the latest month in the data (excluding already-paid fixed recurring items
-    from the daily multiplier when variable expenses exist)."""
+    """Delegates month-end projection & cash-cliff risk to deterministic analytics."""
+    import calendar
     transactions = db.get_all_transactions(user_id)
     if not transactions:
         return {"error": "No transactions loaded yet."}
-
     latest_date = max(datetime.date.fromisoformat(t["date"][:10]) for t in transactions)
     days_in_month = calendar.monthrange(latest_date.year, latest_date.month)[1]
-    day_of_month = latest_date.day
-
-    current_month_txns = [
-        t for t in transactions
-        if datetime.date.fromisoformat(t["date"][:10]).year == latest_date.year
-        and datetime.date.fromisoformat(t["date"][:10]).month == latest_date.month
-    ]
-    debits = [t for t in current_month_txns if t["type"] == "debit"]
-    variable_spend = sum(abs(t["amount"]) for t in debits if not t.get("is_recurring"))
-    total_spent = sum(abs(t["amount"]) for t in debits)
-    run_rate_base = variable_spend if variable_spend > 0 else total_spent
-
-    avg_daily_spend = run_rate_base / max(day_of_month, 1)
-    days_left = days_in_month - day_of_month
-    projected_spend = avg_daily_spend * days_left
-    projected_balance = current_balance - projected_spend
-
+    days_left = max(days_in_month - latest_date.day, 0)
+    ov = overview(transactions, current_balance=current_balance)
+    sim = simulate_cashflow(transactions, current_balance, days=30)
     return {
         "current_balance": current_balance,
-        "avg_daily_spend": round(avg_daily_spend, 2),
         "days_left_in_month": days_left,
-        "projected_additional_spend": round(projected_spend, 2),
-        "projected_month_end_balance": round(projected_balance, 2),
+        "projected_month_end_balance": round(ov["projected_month_end_balance"], 2),
+        "min_projected_30d_balance": sim["min_projected_balance"],
+        "cash_cliff_date": sim["cash_cliff_date"],
+        "safe_daily_spend": sim["safe_daily_spend"],
+        "runway_months": sim["runway_months"],
     }
 
 
 def check_can_afford(user_id: int, amount: float, current_balance: float) -> dict:
-    """Determines whether a hypothetical purchase is affordable given the month-end forecast."""
+    """Determines whether a hypothetical purchase is affordable given the cash-flow forecast."""
     forecast = forecast_month_end_balance(user_id, current_balance)
     if "error" in forecast:
         return forecast
@@ -191,45 +144,28 @@ def check_can_afford(user_id: int, amount: float, current_balance: float) -> dic
         "informational_only": True,
         "projected_balance_before_purchase": forecast["projected_month_end_balance"],
         "projected_balance_after_purchase": round(balance_after, 2),
+        "safe_daily_spend": forecast["safe_daily_spend"],
     }
 
 
 def detect_spending_anomalies(user_id: int, z_threshold: float = 2.0) -> dict:
-    """Flags transactions that are statistical outliers vs. the user's spending history."""
+    """Delegates explainable anomaly detection to analytics.financial."""
     transactions = db.get_all_transactions(user_id)
-    debits = [abs(t["amount"]) for t in transactions if t["type"] == "debit"]
-    if len(debits) < 3:
-        return {"anomalies": []}
-
-    mean = statistics.mean(debits)
-    stdev = statistics.stdev(debits) or 1e-6
-
-    anomalies = []
-    for t in transactions:
-        if t["type"] != "debit":
-            continue
-        z = (abs(t["amount"]) - mean) / stdev
-        if z >= z_threshold:
-            anomalies.append({
-                "date": t["date"],
-                "description": t["description"],
-                "amount": abs(t["amount"]),
-                "z_score": round(z, 2),
-            })
-    return {"anomalies": anomalies, "mean_transaction": round(mean, 2), "stdev": round(stdev, 2)}
+    anoms = anomaly_explanations(transactions)
+    if z_threshold != 2.0:
+        filtered = [a for a in anoms if a.get("z_score", 0.0) >= z_threshold or not a.get("z_score")]
+    else:
+        filtered = anoms
+    return {"anomalies": filtered, "count": len(filtered)}
 
 
 def get_recurring_payments(user_id: int) -> dict:
-    """Lists all detected recurring/subscription-like payments."""
+    """Lists recurring payments and silent price leaks from analytics."""
     transactions = db.get_all_transactions(user_id)
-    flagged = [t for t in transactions if t.get("is_recurring") and t["type"] == "debit"]
-    seen = {}
-    for t in flagged:
-        seen[t["description"]] = abs(t["amount"])
-
-    if not seen:
-        from analytics.financial import recurring
-        for item in recurring(transactions):
-            seen[item["merchant"]] = item["average_amount"]
-
-    return {"recurring_payments": [{"description": k, "amount": v} for k, v in seen.items()]}
+    rec = recurring(transactions)
+    leaks = detect_leaks(transactions)
+    return {
+        "recurring_payments": [{"description": r["merchant"], "amount": r["average_amount"], "occurrences": r["occurrences"]} for r in rec],
+        "price_hikes": leaks["price_hikes"],
+        "estimated_annual_savings": leaks["estimated_annual_savings"],
+    }
