@@ -2,9 +2,8 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# System deps: build tools needed for a couple of native wheels
-# (chromadb/pysqlite3-binary/bcrypt) on some CPU architectures, plus curl
-# for the healthcheck.
+# System deps: build tools needed for native wheels (chromadb/pysqlite3-binary/bcrypt)
+# plus curl for the container healthcheck.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
@@ -19,14 +18,14 @@ COPY . .
 # Persisted at runtime via docker-compose volumes
 ENV DB_PATH=/app/database/financial_agent.db
 ENV CHROMA_PERSIST_DIR=/app/data/chroma_db
+ENV CHROMA_DOCUMENTS_DIR=/app/data/document_chroma
+ENV PRIVATE_DOCUMENT_DIR=/app/data/private_documents
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-# Run as a non-root user, and make sure it owns the directories that will
-# be backed by named volumes (db_data / chroma_data) so writes don't fail
-# on any host OS.
+# Run as a non-root user and ensure persisted data directories are writable
 RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /app/database /app/data/chroma_db /app/data \
+    && mkdir -p /app/database /app/data/chroma_db /app/data/document_chroma /app/data/private_documents \
     && chown -R appuser:appuser /app
 USER appuser
 

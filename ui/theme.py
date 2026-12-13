@@ -3,7 +3,7 @@ import streamlit as st
 
 def apply():
     st.markdown(
-        '''<style>
+        """<style>
         :root {
             --fintoran-blue: #2563EB;
             --fintoran-blue-dark: #1D4ED8;
@@ -18,7 +18,7 @@ def apply():
         .block-container,
         [data-testid="stAppViewContainer"] .main .block-container {
             max-width: 1280px;
-            padding-top: 4.75rem !important;
+            padding-top: 3.5rem !important;
             padding-bottom: 2.5rem;
             overflow: visible !important;
         }
@@ -56,8 +56,8 @@ def apply():
         [data-testid="stVerticalBlockBorderWrapper"] {
             background: var(--fintoran-surface);
             border-color: var(--fintoran-border);
-            border-radius: 16px;
-            box-shadow: 0 10px 30px rgba(16, 24, 40, 0.06);
+            border-radius: 14px;
+            box-shadow: 0 2px 10px rgba(16, 24, 40, 0.04);
             padding: 0.35rem 0.45rem;
         }
 
@@ -71,7 +71,7 @@ def apply():
         }
 
         [data-testid="stTextInput"] input {
-            min-height: 2.85rem;
+            min-height: 2.65rem;
             border-radius: 9px;
             border-color: #D0D5DD;
             background: #FFFFFF;
@@ -106,15 +106,15 @@ def apply():
         div[data-testid="stMetric"] {
             border: 1px solid #E4E7EC;
             border-radius: 12px;
-            padding: .75rem;
-            background: #fff;
+            padding: 0.75rem;
+            background: #FFFFFF;
         }
         .source-card {
             border: 1px solid #E4E7EC;
             border-radius: 10px;
             padding: 12px;
             margin: 8px 0;
-            background: #FAFAFA;
+            background: #FFFFFF;
         }
 
         @media (max-width: 700px) {
@@ -122,12 +122,12 @@ def apply():
             [data-testid="stAppViewContainer"] .main .block-container {
                 padding-left: 1rem;
                 padding-right: 1rem;
-                padding-top: 3.25rem !important;
+                padding-top: 2.75rem !important;
             }
             .fintoran-brand { font-size: 1.75rem; }
             .fintoran-auth-tagline { font-size: 0.88rem; margin-bottom: 1rem; }
-            [data-testid="stVerticalBlockBorderWrapper"] { padding: 0.15rem; border-radius: 13px; }
+            [data-testid="stVerticalBlockBorderWrapper"] { padding: 0.15rem; border-radius: 12px; }
         }
-        </style>''',
+        </style>""",
         unsafe_allow_html=True,
     )

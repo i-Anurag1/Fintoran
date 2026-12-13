@@ -1,6 +1,12 @@
 import os
 import sys
-import tempfile
+
+# On Windows, preload onnxruntime before pandas/numpy so Chroma tests don't hit DLL conflicts
+if sys.platform == "win32":
+    try:
+        import onnxruntime  # noqa: F401
+    except Exception:
+        pass
 
 import pytest
 
@@ -29,6 +35,19 @@ def temp_chroma_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(vm, "PERSIST_DIR", str(chroma_dir))
     monkeypatch.setattr(vm, "_client", None)
     return vm
+
+
+@pytest.fixture()
+def temp_rag_dir(monkeypatch, tmp_path, temp_db):
+    """Points rag.document_store at isolated temp storage and temp_db."""
+    doc_chroma = tmp_path / "document_chroma"
+    priv_docs = tmp_path / "private_documents"
+    monkeypatch.setenv("CHROMA_DOCUMENTS_DIR", str(doc_chroma))
+    monkeypatch.setenv("PRIVATE_DOCUMENT_DIR", str(priv_docs))
+
+    import rag.document_store as ds
+    monkeypatch.setattr(ds, "PRIVATE_DOC_DIR", str(priv_docs))
+    return ds
 
 
 @pytest.fixture()

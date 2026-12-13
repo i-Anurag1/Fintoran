@@ -54,9 +54,17 @@ def test_check_budget_status_over_and_under(temp_db, sample_user):
     assert under["over_budget"] is False
 
 
-def test_check_budget_status_no_data():
+def test_check_budget_status_no_data(temp_db):
     result = finance_tools.check_budget_status(9999, "Food & Dining", 1000)
     assert "error" in result
+
+
+def test_check_budget_status_uses_saved_budget(temp_db, sample_user):
+    _load_fixture_transactions(temp_db, sample_user["id"])
+    temp_db.set_budget(sample_user["id"], "Subscriptions", 750)
+    result = finance_tools.check_budget_status(sample_user["id"], "Subscriptions")
+    assert result["limit"] == 750
+    assert result["over_budget"] is True
 
 
 def test_forecast_month_end_balance(temp_db, sample_user):

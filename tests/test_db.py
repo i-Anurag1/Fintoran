@@ -61,3 +61,21 @@ def test_budgets_scoped_per_user_and_upsert(temp_db):
 
     assert temp_db.get_budgets(user_a) == {"Food & Dining": 6000}
     assert temp_db.get_budgets(user_b) == {"Food & Dining": 9000}
+
+
+def test_delete_transaction_budget_and_balance_persistence(temp_db):
+    uid = temp_db.create_user("zoe", "h")
+    temp_db.insert_transactions(uid, [
+        {"date": "2026-01-01", "description": "Coffee", "amount": -100, "type": "debit", "category": "Food", "is_recurring": 0, "is_anomaly": 0},
+    ])
+    txns = temp_db.get_all_transactions(uid)
+    assert len(txns) == 1
+    assert temp_db.delete_transaction(uid, txns[0]["id"]) is True
+    assert temp_db.get_all_transactions(uid) == []
+
+    temp_db.set_budget(uid, "Food", 5000)
+    assert temp_db.delete_budget(uid, "Food") is True
+    assert temp_db.get_budgets(uid) == {}
+
+    temp_db.update_user_balance(uid, 42000.0)
+    assert temp_db.get_user_profile(uid)["current_balance"] == 42000.0

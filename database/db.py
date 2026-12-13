@@ -11,6 +11,7 @@ from typing import Iterable
 _DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "financial_agent.db")
 DB_PATH = os.environ.get("DB_PATH", _DEFAULT_DB_PATH)
 _lock = threading.RLock()
+_initialized_paths: set[str] = set()
 
 _SCHEMA = [
     """CREATE TABLE IF NOT EXISTS users (
@@ -77,6 +78,7 @@ _SCHEMA = [
         base_currency TEXT NOT NULL DEFAULT 'INR',
         monthly_income REAL,
         financial_goals TEXT,
+        current_balance REAL NOT NULL DEFAULT 25000.0,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )""",
@@ -102,37 +104,54 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
             "imported_at": "TEXT",
         },
         "budgets": {"updated_at": "TEXT"},
+        "user_profiles": {"current_balance": "REAL NOT NULL DEFAULT 25000.0"},
     }
     for table, columns in migrations.items():
         existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         for name, spec in columns.items():
             if name not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {spec}")
-    conn.execute("UPDATE transactions SET imported_at = COALESCE(imported_at, CURRENT_TIMESTAMP)")
-    conn.execute("UPDATE budgets SET updated_at = COALESCE(updated_at, CURRENT_TIMESTAMP)")
+    conn.execute("UPDATE transactions SET imported_at = COALESCE(imported_at, CURRENT_TIMESTAMP) WHERE imported_at IS NULL")
+    conn.execute("UPDATE budgets SET updated_at = COALESCE(updated_at, CURRENT_TIMESTAMP) WHERE updated_at IS NULL")
     conn.execute("INSERT OR IGNORE INTO user_profiles(user_id) SELECT id FROM users")
 
 
-def get_connection() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)) or ".", exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA busy_timeout = 30000")
+def _ensure_initialized(conn: sqlite3.Connection, db_abs_path: str, *, force: bool = False) -> None:
     with _lock:
+        if not force and db_abs_path in _initialized_paths and os.path.exists(db_abs_path):
+            return
+        conn.execute("PRAGMA journal_mode = WAL")
         for statement in _SCHEMA:
             conn.execute(statement)
         _migrate_columns(conn)
         for statement in _INDEXES:
             conn.execute(statement)
         conn.commit()
+        _initialized_paths.add(db_abs_path)
+
+
+def get_connection() -> sqlite3.Connection:
+    db_abs_path = os.path.abspath(DB_PATH)
+    os.makedirs(os.path.dirname(db_abs_path) or ".", exist_ok=True)
+    conn = sqlite3.connect(db_abs_path, timeout=30, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    _ensure_initialized(conn, db_abs_path)
     return conn
 
 
 def init_db() -> None:
-    conn = get_connection()
-    conn.close()
+    db_abs_path = os.path.abspath(DB_PATH)
+    os.makedirs(os.path.dirname(db_abs_path) or ".", exist_ok=True)
+    conn = sqlite3.connect(db_abs_path, timeout=30, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    try:
+        _ensure_initialized(conn, db_abs_path, force=True)
+    finally:
+        conn.close()
 
 
 @contextmanager
@@ -153,7 +172,9 @@ def transaction():
 def create_user(username: str, password_hash: str) -> int:
     with transaction() as conn:
         cur = conn.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)", (username, password_hash))
-        return int(cur.lastrowid)
+        user_id = int(cur.lastrowid)
+        conn.execute("INSERT OR IGNORE INTO user_profiles(user_id) VALUES (?)", (user_id,))
+        return user_id
 
 
 def get_user_by_username(username: str):
@@ -173,6 +194,7 @@ def get_user_by_id(user_id: int):
 def clear_transactions(user_id: int):
     with transaction() as conn:
         conn.execute("DELETE FROM transactions WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM import_batches WHERE user_id = ?", (user_id,))
 
 
 def insert_transactions(user_id: int, rows: Iterable[dict]):
@@ -223,6 +245,12 @@ def update_transaction_category(user_id: int, transaction_id: int, category: str
         return cur.rowcount == 1
 
 
+def delete_transaction(user_id: int, transaction_id: int) -> bool:
+    with transaction() as conn:
+        cur = conn.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", (transaction_id, user_id))
+        return cur.rowcount == 1
+
+
 # Budgets
 
 def set_budget(user_id: int, category: str, limit: float):
@@ -232,6 +260,12 @@ def set_budget(user_id: int, category: str, limit: float):
             ON CONFLICT(user_id,category) DO UPDATE SET monthly_limit=excluded.monthly_limit, updated_at=CURRENT_TIMESTAMP""",
             (user_id, category, limit),
         )
+
+
+def delete_budget(user_id: int, category: str) -> bool:
+    with transaction() as conn:
+        cur = conn.execute("DELETE FROM budgets WHERE user_id = ? AND category = ?", (user_id, category))
+        return cur.rowcount == 1
 
 
 def get_budgets(user_id: int):
@@ -287,6 +321,7 @@ def reset_user_data(user_id: int) -> None:
         conn.execute("DELETE FROM import_batches WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM documents WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM user_profiles WHERE user_id=?", (user_id,))
+        conn.execute("INSERT OR IGNORE INTO user_profiles(user_id) VALUES(?)", (user_id,))
 
 
 def file_sha256(path: str) -> str:
@@ -299,9 +334,37 @@ def file_sha256(path: str) -> str:
 
 def get_user_profile(user_id: int):
     with transaction() as conn:
-        row=conn.execute('SELECT * FROM user_profiles WHERE user_id=?',(user_id,)).fetchone()
-        return dict(row) if row else {'user_id':user_id,'base_currency':'INR','monthly_income':None,'financial_goals':None}
+        row = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (user_id,)).fetchone()
+        return dict(row) if row else {
+            "user_id": user_id,
+            "base_currency": "INR",
+            "monthly_income": None,
+            "financial_goals": None,
+            "current_balance": 25000.0,
+        }
 
-def update_user_profile(user_id: int, base_currency='INR', monthly_income=None, financial_goals=None):
+
+def update_user_profile(user_id: int, base_currency="INR", monthly_income=None, financial_goals=None, current_balance=None):
     with transaction() as conn:
-        conn.execute('INSERT INTO user_profiles(user_id,base_currency,monthly_income,financial_goals) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET base_currency=excluded.base_currency,monthly_income=excluded.monthly_income,financial_goals=excluded.financial_goals,updated_at=CURRENT_TIMESTAMP',(user_id,base_currency,monthly_income,financial_goals))
+        existing = conn.execute("SELECT current_balance FROM user_profiles WHERE user_id=?", (user_id,)).fetchone()
+        balance_val = float(current_balance) if current_balance is not None else (float(existing["current_balance"]) if existing and existing["current_balance"] is not None else 25000.0)
+        conn.execute(
+            """INSERT INTO user_profiles(user_id,base_currency,monthly_income,financial_goals,current_balance)
+            VALUES(?,?,?,?,?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                base_currency=excluded.base_currency,
+                monthly_income=excluded.monthly_income,
+                financial_goals=excluded.financial_goals,
+                current_balance=excluded.current_balance,
+                updated_at=CURRENT_TIMESTAMP""",
+            (user_id, base_currency, monthly_income, financial_goals, balance_val),
+        )
+
+
+def update_user_balance(user_id: int, current_balance: float) -> None:
+    with transaction() as conn:
+        conn.execute(
+            """INSERT INTO user_profiles(user_id, current_balance) VALUES(?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET current_balance=excluded.current_balance, updated_at=CURRENT_TIMESTAMP""",
+            (user_id, float(current_balance)),
+        )

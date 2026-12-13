@@ -11,7 +11,7 @@
 <br/>
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.64%2B-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.38%2B-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-Agent_Orchestration-1C3C3C?style=for-the-badge)](https://langchain-ai.github.io/langgraph/)
 [![LangChain](https://img.shields.io/badge/LangChain-LLM_Tooling-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)](https://www.langchain.com/)
 [![Groq](https://img.shields.io/badge/Groq-Inference-F55036?style=for-the-badge)](https://groq.com/)
@@ -59,7 +59,7 @@
 
 <div align="center">
 
-| 🧩 **10** | 🤖 **4** | 🌐 **3** | ✅ **49** | 🐍 **2** |
+| 🧩 **10** | 🤖 **4** | 🌐 **3** | ✅ **68** | 🐍 **2** |
 |:---:|:---:|:---:|:---:|:---:|
 | Product modules | Specialist agents | External data providers | Passing tests | Python versions in CI |
 
@@ -519,7 +519,7 @@ flowchart LR
 | Application behavior | Financial processing | Security-sensitive paths |
 | Regression cases | Import behavior | Upload and export safety |
 
-![Tests](https://img.shields.io/badge/pytest-49%20passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/pytest-68%20passed-10B981?style=for-the-badge&logo=pytest&logoColor=white)
 ![Compile](https://img.shields.io/badge/compile-validated-10B981?style=for-the-badge)
 ![Smoke](https://img.shields.io/badge/smoke%20test-passing-10B981?style=for-the-badge)
 
@@ -609,39 +609,59 @@ erDiagram
 Fintoran/
 │
 ├── app.py
+├── convert_dataset.py
 │
-├── agents/
-│   ├── supervisor
-│   ├── personal finance
-│   ├── market research
-│   ├── analytics
-│   └── document / RAG
+├── core/
+│   ├── agents.py             # Budget, Market, Analytics & Document specialist agents
+│   └── graph.py              # LangGraph supervisor & model fallback chain
+│
+├── pages/                    # 10 Streamlit pages (Overview, Copilot, Transactions, ...)
+├── ui/
+│   ├── context.py            # Session, currency, balance & auth helpers
+│   └── theme.py              # Application styling
+│
+├── analytics/
+│   ├── financial.py          # Deterministic metrics, anomalies & recurring detection
+│   └── forecast.py           # Naive, MA, WMA & holdout comparison
 │
 ├── services/
-│   ├── import pipeline
-│   ├── analytics
-│   ├── forecasting
-│   ├── anomaly detection
-│   ├── market data
-│   └── persistence
+│   └── import_pipeline.py    # Validated CSV ingestion & safe formula-neutral export
+│
+├── providers/
+│   ├── base.py               # Provenance metadata
+│   ├── market.py             # Yahoo Finance quotes, history, fundamentals & risk
+│   ├── sec_edgar.py          # SEC EDGAR submissions & XBRL facts
+│   ├── fred.py               # FRED macroeconomic series
+│   └── resilience.py         # Bounded exponential retry helper
 │
 ├── tools/
-│   ├── financial tools
-│   ├── market tools
-│   └── retrieval tools
+│   ├── finance_tools.py      # User-scoped financial tools
+│   └── market_tools.py       # Live quote, analyst & news tools
 │
-├── tests/
-│   ├── unit tests
-│   ├── integration tests
-│   └── security tests
-│
-├── data/
-│   └── datasets
-│
+├── rag/
+│   └── document_store.py     # Private user-scoped document ingestion & Chroma RAG
+├── memory/
+│   └── vector_memory.py      # Persistent Chroma conversation memory
+├── database/
+│   └── db.py                 # SQLite schema, migrations & repositories
+├── auth/
+│   └── auth.py               # bcrypt signup/login
+├── security/
+│   └── input_validation.py   # Filename, size & secret-redaction guards
+├── observability/
+│   └── logging.py            # Structured JSON logging & correlation IDs
+├── evals/
+│   ├── benchmark.py          # Curated benchmark & deterministic eval cases
+│   └── run.py                # Evaluation runner
+├── scripts/
+│   ├── smoke_test.py         # Dependency-light smoke test
+│   └── master_prompt_audit.py
+├── tests/                    # Pytest unit, integration, UI & security tests
+├── data/                     # Included demo & historical datasets
 ├── .streamlit/
 │   └── config.toml
-│
 ├── Dockerfile
+├── docker-compose.yml
 ├── requirements.txt
 ├── pytest.ini
 ├── .env.example
@@ -706,8 +726,8 @@ Example `.env`:
 
 ```env
 GROQ_API_KEY=your_groq_key
-GROQ_MODEL=llama-3.3-70b-versatile
-GROQ_FALLBACK_MODELS=llama-3.1-8b-instant
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_FALLBACK_MODELS=openai/gpt-oss-20b,llama-3.3-70b-versatile
 FRED_API_KEY=your_fred_key
 SEC_USER_AGENT=Fintoran/1.0 your-email@example.com
 ```

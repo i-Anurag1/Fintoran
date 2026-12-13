@@ -25,11 +25,16 @@ def quote(ticker):
 
 
 def history(ticker, period="1y"):
+    ticker = (ticker or "").strip().upper()
+    if not ticker:
+        return {"status": "unavailable", "data": [], "error": "Ticker is required.", "provenance": None}
     try:
         import yfinance as yf
         from providers.resilience import retry_call
 
         frame = retry_call(lambda: yf.Ticker(ticker).history(period=period))
+        if frame is None or frame.empty:
+            return {"status": "unavailable", "data": [], "error": f"No historical price data found for {ticker}.", "provenance": None}
         return {
             "status": "ok",
             "data": frame.reset_index().to_dict("records"),
@@ -40,11 +45,14 @@ def history(ticker, period="1y"):
 
 
 def fundamentals(ticker):
+    ticker = (ticker or "").strip().upper()
+    if not ticker:
+        return {"status": "unavailable", "ticker": ticker, "data": {}, "error": "Ticker is required.", "provenance": None}
     try:
         import yfinance as yf
         from providers.resilience import retry_call
 
-        info = retry_call(lambda: yf.Ticker(ticker).info)
+        info = retry_call(lambda: yf.Ticker(ticker).info) or {}
         fields = {
             key: info.get(key)
             for key in (
@@ -55,6 +63,8 @@ def fundamentals(ticker):
             )
             if info.get(key) is not None
         }
+        if not fields:
+            return {"status": "unavailable", "ticker": ticker, "data": {}, "error": f"No fundamentals found for {ticker}.", "provenance": None}
         return {"status": "ok", "ticker": ticker, "data": fields, "provenance": _provenance("yfinance", "Yahoo Finance via yfinance")}
     except Exception:
         return {"status": "unavailable", "ticker": ticker, "data": {}, "error": "Company fundamentals are unavailable right now.", "provenance": None}
@@ -68,7 +78,12 @@ def returns_volatility_drawdown(ticker, period="1y"):
         import pandas as pd
         frame = pd.DataFrame(result["data"])
         close_col = "Close"
+        if close_col not in frame or frame.empty:
+            return {"status": "unavailable", "ticker": ticker, "data": {}, "error": "No closing price data available.", "provenance": None}
         frame[close_col] = pd.to_numeric(frame[close_col], errors="coerce")
+        frame = frame.dropna(subset=[close_col])
+        if frame.empty:
+            return {"status": "unavailable", "ticker": ticker, "data": {}, "error": "No numeric closing price data available.", "provenance": None}
         returns = frame[close_col].pct_change().dropna()
         running_max = frame[close_col].cummax()
         drawdown = frame[close_col] / running_max - 1

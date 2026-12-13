@@ -122,3 +122,17 @@ def test_orchestrator_run_end_to_end_with_mocks(monkeypatch):
 
     assert result["answer"] == "You're doing fine."
     assert any("User asked" in t for t in result["trace"])
+
+
+def test_extract_agent_reply_strips_tool_messages():
+    from langchain_core.messages import ToolMessage
+    msgs = [
+        HumanMessage(content="hi"),
+        AIMessage(content="", tool_calls=[{"name": "t", "args": {}, "id": "1"}]),
+        ToolMessage(content='{"ok": true}', tool_call_id="1"),
+        AIMessage(content="Clean summary."),
+    ]
+    extracted = graph_mod._extract_agent_reply(msgs, 1, "budget_agent")
+    assert len(extracted) == 1
+    assert extracted[0].content == "Clean summary."
+    assert extracted[0].name == "budget_agent"

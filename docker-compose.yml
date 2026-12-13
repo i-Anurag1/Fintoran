@@ -7,9 +7,10 @@ services:
       DB_PATH: /app/database/financial_agent.db
       CHROMA_PERSIST_DIR: /app/data/chroma_db
       CHROMA_DOCUMENTS_DIR: /app/data/document_chroma
+      PRIVATE_DOCUMENT_DIR: /app/data/private_documents
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-}
-      GROQ_FALLBACK_MODELS: ${GROQ_FALLBACK_MODELS:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_FALLBACK_MODELS: ${GROQ_FALLBACK_MODELS:-openai/gpt-oss-20b}
       FRED_API_KEY: ${FRED_API_KEY:-}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
     volumes:

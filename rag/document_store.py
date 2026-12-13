@@ -4,8 +4,29 @@ import hashlib
 import io
 import os
 import re
+import sys
 import uuid
 from datetime import datetime, timezone
+
+# --- sqlite3 & Windows onnxruntime compatibility before importing chromadb ---
+if sys.platform == "win32":  # pragma: no cover - Windows DLL load-order guard
+    try:
+        import onnxruntime  # noqa: F401
+    except Exception:
+        pass
+
+try:
+    import sqlite3 as _system_sqlite3
+    _needs_shim = tuple(int(p) for p in _system_sqlite3.sqlite_version.split(".")[:3]) < (3, 35, 0)
+except Exception:
+    _needs_shim = True
+
+if _needs_shim:  # pragma: no cover
+    try:
+        __import__("pysqlite3")
+        sys.modules["sqlite3"] = sys.modules["pysqlite3"]
+    except ImportError:
+        pass
 
 from database import db
 from security.input_validation import validate_filename, validate_upload_size
@@ -48,9 +69,37 @@ def _chunks(text):
     return [text[i : i + MAX_CHUNK] for i in range(0, len(text), step)]
 
 
-def _private_path(document_id: str, filename: str) -> str:
+def _sanitize_chunk(text: str) -> str:
+    """Neutralize prompt-injection role tags in retrieved document text."""
+    return (
+        str(text)
+        .replace("<system>", "[system]")
+        .replace("</system>", "[/system]")
+        .replace("<developer>", "[developer]")
+        .replace("</developer>", "[/developer]")
+        .replace("<assistant>", "[assistant]")
+        .replace("</assistant>", "[/assistant]")
+    )
+
+
+def _private_path(user_id: int, document_id: str, filename: str) -> str:
+    ext = os.path.splitext(filename)[1].lower()
+    return os.path.join(PRIVATE_DOC_DIR, str(user_id), str(document_id) + ext)
+
+
+def _legacy_private_path(document_id: str, filename: str) -> str:
     ext = os.path.splitext(filename)[1].lower()
     return os.path.join(PRIVATE_DOC_DIR, str(document_id) + ext)
+
+
+def _resolve_existing_private_path(user_id: int, document_id: str, filename: str) -> str | None:
+    scoped = _private_path(user_id, document_id, filename)
+    if os.path.isfile(scoped):
+        return scoped
+    legacy = _legacy_private_path(document_id, filename)
+    if os.path.isfile(legacy):
+        return legacy
+    return None
 
 
 def ingest(user_id, filename, data, mime_type="text/plain"):
@@ -62,11 +111,8 @@ def ingest(user_id, filename, data, mime_type="text/plain"):
         return {"status": "duplicate", "document": existing[0]}
 
     document_id = uuid.uuid4().hex
-    collection = _client().get_or_create_collection(
-        name=f"user_{user_id}_documents", metadata={"hnsw:space": "cosine"}
-    )
-    ids, chunks, metadatas = [], [], []
     pages = _extract(filename, data)
+    ids, chunks, metadatas = [], [], []
     retrieved_at = datetime.now(timezone.utc).isoformat()
     for page, text in pages:
         for idx, chunk in enumerate(_chunks(text)):
@@ -84,20 +130,51 @@ def ingest(user_id, filename, data, mime_type="text/plain"):
                     "retrieved_at": retrieved_at,
                 }
             )
-    if chunks:
-        collection.add(ids=ids, documents=chunks, metadatas=metadatas)
 
     user_dir = os.path.join(PRIVATE_DOC_DIR, str(user_id))
     os.makedirs(user_dir, exist_ok=True)
-    private_path = _private_path(document_id, filename)
-    with open(private_path, "wb") as fh:
-        fh.write(data)
-    try:
-        os.chmod(private_path, 0o600)
-    except OSError:
-        pass
+    private_path = _private_path(user_id, document_id, filename)
 
-    db.upsert_document(user_id, document_id, filename, digest, mime_type, len(pages), len(chunks))
+    collection = _client().get_or_create_collection(
+        name=f"user_{user_id}_documents", metadata={"hnsw:space": "cosine"}
+    )
+    wrote_file = False
+    added_vectors = False
+    try:
+        with open(private_path, "wb") as fh:
+            fh.write(data)
+        wrote_file = True
+        try:
+            os.chmod(private_path, 0o600)
+        except OSError:
+            pass
+
+        if chunks:
+            collection.add(ids=ids, documents=chunks, metadatas=metadatas)
+            added_vectors = True
+
+        db.upsert_document(
+            user_id,
+            document_id,
+            filename,
+            digest,
+            mime_type or "application/octet-stream",
+            len(pages),
+            len(chunks),
+        )
+    except Exception:
+        if added_vectors:
+            try:
+                collection.delete(where={"$and": [{"user_id": str(user_id)}, {"document_id": document_id}]})
+            except Exception:
+                pass
+        if wrote_file and os.path.exists(private_path):
+            try:
+                os.remove(private_path)
+            except OSError:
+                pass
+        raise
+
     return {
         "status": "success",
         "document": {
@@ -110,6 +187,8 @@ def ingest(user_id, filename, data, mime_type="text/plain"):
 
 
 def search(user_id, query, k=5, document_id=None):
+    if not query or not str(query).strip():
+        return []
     collection = _client().get_or_create_collection(
         name=f"user_{user_id}_documents", metadata={"hnsw:space": "cosine"}
     )
@@ -126,7 +205,7 @@ def search(user_id, query, k=5, document_id=None):
     )
     return [
         {
-            "text": text,
+            "text": _sanitize_chunk(text),
             "metadata": metadata,
             "distance": distance,
             "citation": f"{metadata.get('filename')} p.{metadata.get('page')}",
@@ -147,12 +226,15 @@ def delete(user_id, document_id):
     docs = db.get_documents(user_id)
     target = next((d for d in docs if d["document_id"] == document_id), None)
     if target:
-        path = _private_path(document_id, target["filename"])
-        if os.path.exists(path):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+        for path in (
+            _private_path(user_id, document_id, target["filename"]),
+            _legacy_private_path(document_id, target["filename"]),
+        ):
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
     return db.delete_document_record(user_id, document_id)
 
 
@@ -163,8 +245,8 @@ def reindex(user_id, document_id):
     if not target:
         return {"status": "error", "message": "Document not found."}
 
-    path = _private_path(document_id, target["filename"])
-    if not os.path.isfile(path):
+    path = _resolve_existing_private_path(user_id, document_id, target["filename"])
+    if not path:
         return {
             "status": "error",
             "message": "Original private document bytes are unavailable. Upload the document again to re-index it.",
@@ -212,7 +294,13 @@ def reindex(user_id, document_id):
             len(pages),
             len(chunks),
         )
-        return {"status": "success", "document_id": document_id, "chunks": len(chunks), "retrieved_at": retrieved_at}
+        return {
+            "status": "success",
+            "message": f"Re-indexed {target['filename']} ({len(chunks)} chunks).",
+            "document_id": document_id,
+            "chunks": len(chunks),
+            "retrieved_at": retrieved_at,
+        }
     except ValueError as exc:
         return {"status": "error", "message": str(exc)}
     except Exception:
